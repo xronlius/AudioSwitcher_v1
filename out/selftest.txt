@@ -1,0 +1,7 @@
+devices=0
+hotkey=Ctrl + Alt + 1
+normalized=speakers (sound blasterx katana)
+hotkeyRegistered=True
+settingsForm=634x160
+icon=32x32
+RESULT=OK
