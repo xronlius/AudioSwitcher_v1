@@ -18,8 +18,14 @@ namespace SimpleAudioSwitcher
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
+            if (args.Length == 2 && args[0] == "--selftest")
+            {
+                SelfTest(args[1]);
+                return;
+            }
+
             bool createdNew;
             using (var mutex = new Mutex(true, "SimpleAudioSwitcher_SingleInstance", out createdNew))
             {
@@ -35,6 +41,49 @@ namespace SimpleAudioSwitcher
                 Application.Run(new TrayContext());
                 GC.KeepAlive(mutex);
             }
+        }
+
+        // Used by the GitHub build to check the audio and window code actually runs.
+        private static void SelfTest(string reportPath)
+        {
+            var report = new System.Text.StringBuilder();
+            try
+            {
+                var devices = AudioDevices.GetPlaybackDevices();
+                report.AppendLine("devices=" + devices.Count);
+                foreach (var d in devices)
+                    report.AppendLine("  " + d.Name + (d.IsDefault ? " [default]" : ""));
+
+                var b = new HotkeyBinding();
+                b.DeviceId = "test-id";
+                b.DeviceName = "Speakers (2- Sound BlasterX Katana)";
+                b.Modifiers = Hotkeys.ModControl | Hotkeys.ModAlt;
+                b.Key = Keys.D1;
+                report.AppendLine("hotkey=" + b.HotkeyText);
+                report.AppendLine("normalized=" + Settings.NormalizeName(b.DeviceName));
+
+                Application.EnableVisualStyles();
+                using (var hk = new Hotkeys())
+                {
+                    var failed = hk.RegisterAll(new List<HotkeyBinding> { b });
+                    report.AppendLine("hotkeyRegistered=" + (failed.Count == 0));
+                }
+                using (var form = new SettingsForm())
+                {
+                    form.Show();
+                    Application.DoEvents();
+                    report.AppendLine("settingsForm=" + form.ClientSize.Width + "x" + form.ClientSize.Height);
+                    form.Close();
+                }
+                using (var icon = TrayIcon.Create())
+                    report.AppendLine("icon=" + icon.Width + "x" + icon.Height);
+                report.AppendLine("RESULT=OK");
+            }
+            catch (Exception ex)
+            {
+                report.AppendLine("RESULT=FAIL " + ex);
+            }
+            System.IO.File.WriteAllText(reportPath, report.ToString());
         }
     }
 

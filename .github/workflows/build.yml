@@ -29,7 +29,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Compile failed" }
           Get-Item out\SimpleAudioSwitcher.exe | Format-List Name, Length
 
-      - name: Smoke test (starts, reads sound devices API, exits)
+      - name: Self-test (sound device code, hotkey, settings window, icon)
+        shell: pwsh
+        run: |
+          $p = Start-Process out\SimpleAudioSwitcher.exe -ArgumentList '--selftest', "$PWD\selftest.txt" -PassThru -Wait
+          Get-Content selftest.txt
+          if (-not (Select-String -Path selftest.txt -Pattern 'RESULT=OK' -Quiet)) { throw "Self-test failed" }
+          Copy-Item selftest.txt out\
+
+      - name: Smoke test (tray app starts and keeps running)
         shell: pwsh
         run: |
           $p = Start-Process out\SimpleAudioSwitcher.exe -PassThru
