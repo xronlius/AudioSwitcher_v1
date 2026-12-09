@@ -1,0 +1,55 @@
+name: Build Simple Audio Switcher
+
+on:
+  push:
+    branches: [simple-switcher]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $csc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\csc.exe'
+          if (-not (Test-Path $csc)) { $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" }
+          Write-Host "Using $csc"
+          New-Item -ItemType Directory -Force out | Out-Null
+          & $csc /nologo /target:winexe /platform:anycpu /optimize+ /warn:4 `
+            /out:out\SimpleAudioSwitcher.exe /win32manifest:src\app.manifest `
+            /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll `
+            src\*.cs
+          if ($LASTEXITCODE -ne 0) { throw "Compile failed" }
+          Get-Item out\SimpleAudioSwitcher.exe | Format-List Name, Length
+
+      - name: Smoke test (starts, reads sound devices API, exits)
+        shell: pwsh
+        run: |
+          $p = Start-Process out\SimpleAudioSwitcher.exe -PassThru
+          Start-Sleep -Seconds 5
+          if ($p.HasExited) { throw "App exited early with code $($p.ExitCode)" }
+          Write-Host "App is running (pid $($p.Id))"
+          Stop-Process -Id $p.Id -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimpleAudioSwitcher
+          path: out\
+
+      - name: Publish build to the 'simple-switcher-build' branch
+        shell: pwsh
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan simple-switcher-build
+          git rm -rf --cached . | Out-Null
+          git add -f out
+          git commit -m "Build from ${{ github.sha }}"
+          git push -f origin simple-switcher-build
